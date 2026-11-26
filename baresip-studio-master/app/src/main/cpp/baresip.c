@@ -1190,14 +1190,14 @@ JNIEXPORT jlong JNICALL Java_com_tutpro_baresip_Api_ua_1alloc(
     (void)obj;
     const char *uri = (*env)->GetStringUTFChars(env, jUri, 0);
     struct ua *ua;
-    LOGD("allocating UA '%s'\n", uri);
+    LOGD("allocating UA\n");
     re_thread_enter();
     int res = ua_alloc(&ua, uri);
     re_thread_leave();
     if (res == 0) {
         LOGD("allocated ua '%ld'\n", (long)ua);
     } else {
-        LOGE("failed to allocate ua '%s'\n", uri);
+        LOGE("failed to allocate UA (%d)\n", res);
         ua = 0;
     }
     (*env)->ReleaseStringUTFChars(env, jUri, uri);

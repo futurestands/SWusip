@@ -987,13 +987,7 @@ private fun MainContent(navController: NavController, viewModel: ViewModel, cont
         Text("Ministry of Water and Environment, Uganda",
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
         AccountSpinner(ctx, viewModel, navController)
-        val status = uasStatus.value[selectedAor]
-        Text("SIP connection: " + when (status) {
-            R.drawable.circle_green, R.drawable.circle_green_blind -> "Connected"
-            R.drawable.circle_red, R.drawable.circle_red_blind -> "Registration failed"
-            R.drawable.circle_yellow, R.drawable.circle_yellow_blind -> "Connecting"
-            else -> "Not registered"
-        }, modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        Text("SIP connection: " + (ua?.registration ?: RegistrationState.UNREGISTERED).label, modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = {
             if (!checkLockedAndToast(ctx)) navController.navigate("customers")
         }) { Text("Search customer by name, number, account or scheme") }

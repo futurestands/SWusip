@@ -1,5 +1,7 @@
 package com.tutpro.baresip
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.tutpro.baresip.BaresipService.Companion.circleYellow
 import com.tutpro.baresip.BaresipService.Companion.colorblind
 import com.tutpro.baresip.BaresipService.Companion.uas
@@ -9,6 +11,18 @@ class UserAgent(val uap: Long, virtualAccount: Account? = null) {
 
     val account = virtualAccount ?: Account(Api.ua_account(uap))
     var status = R.drawable.circle_white
+    internal var registration by androidx.compose.runtime.mutableStateOf(RegistrationState.UNREGISTERED)
+        private set
+
+    internal fun updateRegistration(state: RegistrationState) {
+        registration = state
+        updateStatus(when (state) {
+            RegistrationState.REGISTERED -> BaresipService.circleGreen.getValue(colorblind)
+            RegistrationState.REGISTERING -> circleYellow.getValue(colorblind)
+            RegistrationState.UNREGISTERED -> R.drawable.circle_white
+            else -> BaresipService.circleRed.getValue(colorblind)
+        })
+    }
 
     fun callAlloc(xCall: Long, videoMode: Int): Long {
         if (uap == 0L) return 0L
@@ -48,6 +62,58 @@ class UserAgent(val uap: Long, virtualAccount: Account? = null) {
         }
     }
 
+    fun replaceSipUri(uri: String): UserAgent? {
+        if (currentCall() != null) return null
+        val requestedAor = uri.substringBefore(';')
+        if (uas.value.any { it !== this && Utils.uriMatch(it.account.aor, requestedAor) })
+            return null
+
+        allocatingReplacement.set(true)
+        val pointer = try {
+            uaAlloc(account.print(uri, includeSecrets = false))
+        } finally {
+            allocatingReplacement.remove()
+        }
+        if (pointer == 0L) return null
+
+        val replacement = UserAgent(pointer)
+        val next = replacement.account
+        if (Api.account_set_auth_pass(next.accp, account.authPass) != 0 ||
+            Api.account_set_stun_pass(next.accp, account.stunPass) != 0) {
+            Api.ua_destroy(pointer)
+            return null
+        }
+
+        next.authPass = account.authPass
+        next.stunPass = account.stunPass
+        if (account.telProvider == Utils.aorDomain(account.aor))
+            next.telProvider = Utils.aorDomain(next.aor)
+
+        val replaced = synchronized(uas) {
+            val accounts = uas.value
+            val index = accounts.indexOf(this)
+            if (index < 0 || accounts.any { it !== this && Utils.uriMatch(it.account.aor, next.aor) }) {
+                false
+            } else {
+                val updated = accounts.toMutableList().apply { set(index, replacement) }.toList()
+                val cachedPassword = BaresipService.aorPasswords[account.aor]
+                if (cachedPassword != null) BaresipService.aorPasswords[next.aor] = cachedPassword
+                if (Account.saveAccounts(updated.map { it.account })) {
+                    if (next.aor != account.aor) BaresipService.aorPasswords.remove(account.aor)
+                    uas.value = updated
+                    uasStatus.value = statusMap()
+                    true
+                } else {
+                    if (next.aor != account.aor && cachedPassword != null)
+                        BaresipService.aorPasswords.remove(next.aor)
+                    false
+                }
+            }
+        }
+        Api.ua_destroy(if (replaced) uap else pointer)
+        return if (replaced) replacement else null
+    }
+
     fun calls(dir: String = ""): ArrayList<Call> {
         val result = ArrayList<Call>()
         synchronized(BaresipService.calls) {
@@ -67,11 +133,14 @@ class UserAgent(val uap: Long, virtualAccount: Account? = null) {
 
     fun reRegister() {
         if (uap == 0L) return
-        this.status = circleYellow.getValue(colorblind)
-        if (this.account.regint == 0)
-            Api.ua_unregister(this.uap)
-        else
-            Api.ua_register(this.uap)
+        if (account.regint == 0) {
+            updateRegistration(RegistrationState.UNREGISTERED)
+            Api.ua_unregister(uap)
+        } else {
+            updateRegistration(RegistrationState.REGISTERING)
+            if (Api.ua_register(uap) != 0)
+                updateRegistration(RegistrationState.FAILED)
+        }
     }
 
     fun makeDefault() {
@@ -86,6 +155,9 @@ class UserAgent(val uap: Long, virtualAccount: Account? = null) {
     }
 
     companion object {
+        // ua_alloc emits CREATE synchronously on the allocating thread.
+        internal val allocatingReplacement = ThreadLocal<Boolean>()
+
 
         fun ofAor(aor: String): UserAgent? {
             for (ua in uas.value)
@@ -107,7 +179,7 @@ class UserAgent(val uap: Long, virtualAccount: Account? = null) {
 
         fun uaAlloc(uri: String): Long {
             val uap = Api.ua_alloc(uri)
-            if (uap == 0L) Log.e(TAG, "Failed to allocate UserAgent for $uri")
+            if (uap == 0L) Log.e(TAG, "Failed to allocate SIP user agent")
             return uap
         }
 

@@ -209,11 +209,11 @@
   - Display Name: `Agent 1`
   - SIP User / Extension: `101`
   - Authentication Password: `<PBX Extension Secret>`
-  - Domain / IP: `192.168.1.200:8089` (or `5060`)
-  - Transport: `UDP` (or `TLS`)
+  - Domain / IP: `10.10.20.14:5060`
+  - Transport: `UDP` for the office test (use port `5061` if SIP TLS is configured)
   Save and return to Home Screen.
 - **Data to Enter:** Grandstream extension credentials.
-- **Expected Behaviour:** SIP status indicator changes from yellow ("Connecting") to green ("Connected"). On Grandstream Web GUI, Extension `101` status changes to Registered (green icon).
+- **Expected Behaviour:** SIP status indicator changes from yellow ("Registering") to green ("Registered"). On Grandstream Web GUI, Extension `101` status changes to Registered (green icon).
 - **Failure Symptoms:** Indicator stays red ("Registration failed") or yellow; SIP 401 Unauthorized loops.
 - **Evidence to Capture:** Screen photo of green "Connected" indicator; PBX web GUI status capture.
 - **Requires PBX Access:** **Yes**.

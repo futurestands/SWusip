@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class AccountViewModel: ViewModel() {
 
+    val sipUri = MutableStateFlow("")
     val nickName = MutableStateFlow("")
     val displayName = MutableStateFlow("")
     val authUser = MutableStateFlow("")
@@ -38,6 +39,7 @@ class AccountViewModel: ViewModel() {
 
     fun loadAccount(acc: Account) {
         if (isLoaded) return else isLoaded = true
+        sipUri.value = acc.luri
         nickName.value = acc.nickName
         displayName.value = acc.displayName
         authUser.value = acc.authUser

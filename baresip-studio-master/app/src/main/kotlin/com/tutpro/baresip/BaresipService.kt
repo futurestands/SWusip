@@ -156,7 +156,6 @@ class BaresipService: Service() {
     private var isServiceClean = false
     private var cleanupRunnable: Runnable? = null
     private var previousMobileServiceState = -1
-    private val registrationRetries = mutableMapOf<Long, Int>()
 
     @SuppressLint("WakelockTimeout")
     override fun onCreate() {
@@ -1030,6 +1029,7 @@ class BaresipService: Service() {
         val ev = event.split(",")
 
         if (ev[0] == "create") {
+            if (UserAgent.allocatingReplacement.get() == true) return
 
             val ua = UserAgent(uap)
             if (Utils.uriMatch(ua.account.aor, "sip:mobile@pstn")) ua.account.isMobile = true
@@ -1175,62 +1175,16 @@ class BaresipService: Service() {
             if (uas.value[accountIndex].account.aor == aor) {
                 when (ev[0]) {
 
-                    "registering", "unregistering" -> {
-                        if (ev[0] == "unregistering") registrationRetries.remove(uap)
-                        ua.updateStatus(circleYellow.getValue(colorblind))
-                        updateStatusNotification()
-                        if (isMainVisible) registrationUpdate.postValue(System.currentTimeMillis())
-                        return
-                    }
-
-                    "registered" -> {
-                        registrationRetries.remove(uap)
-                        ua.updateStatus(
-                            if (Api.account_regint(ua.account.accp) == 0)
-                                R.drawable.circle_white
-                            else
-                                circleGreen.getValue(colorblind)
-                        )
-                        updateStatusNotification()
-                        if (isMainVisible) registrationUpdate.postValue(System.currentTimeMillis())
-                        return
-                    }
-
-                    "registering failed" -> {
-                        if (Api.account_regint(ua.account.accp) > 0) {
-                            val retries = registrationRetries[uap] ?: 0
-                            if (retries < 1) {
-                                registrationRetries[uap] = retries + 1
-                                Log.d(TAG, "Registration failed for $aor, retrying in 1s...")
-                                Handler(Looper.getMainLooper()).postDelayed({
-                                    if (isServiceRunning) {
-                                        Log.d(TAG, "Retrying registration for $aor")
-                                        Api.ua_register(uap)
-                                    }
-                                }, 1000)
-                                return
-                            }
+                    "registering", "unregistering", "registered", "registering failed" -> {
+                        val state = when {
+                            ua.account.regint == 0 || ev[0] == "unregistering" -> RegistrationState.UNREGISTERED
+                            ev[0] == "registering" -> RegistrationState.REGISTERING
+                            ev[0] == "registered" -> RegistrationState.REGISTERED
+                            else -> RegistrationState.fromFailure(event.substringAfter(',', ""))
                         }
-                        registrationRetries.remove(uap)
-                        ua.updateStatus(
-                            if (Api.account_regint(ua.account.accp) == 0)
-                                R.drawable.circle_white
-                            else
-                                circleRed.getValue(colorblind)
-                        )
+                        ua.updateRegistration(state)
                         updateStatusNotification()
                         if (isMainVisible) registrationUpdate.postValue(System.currentTimeMillis())
-                        if (Utils.isVisible()) {
-                            val reason = if (ev.size > 1) {
-                                if (ev[1] == "Invalid argument") // Likely due to DNS lookup failure
-                                    ": DNS lookup failed"
-                                else
-                                    ": ${ev[1]}"
-                            }
-                            else
-                                ""
-                            toast(String.format(getString(R.string.registering_failed), aor) + reason)
-                        }
                         return
                     }
 
@@ -2541,6 +2495,7 @@ class BaresipService: Service() {
     }
 
     private fun deleteSystemCallLog(peerUri: String) {
+        if (!Utils.isDefaultDialer(this)) return
         if (!Utils.checkPermissions(this, arrayOf(Manifest.permission.WRITE_CALL_LOG))) {
             Log.d(TAG, "No WRITE_CALL_LOG permission to delete system call log")
             return
@@ -2554,6 +2509,7 @@ class BaresipService: Service() {
         val delays = listOf(2000L, 4000L, 7000L)
         for (delay in delays)
             handler.postDelayed({
+                if (!Utils.isDefaultDialer(this)) return@postDelayed
                 try {
                     val cutoffTime = System.currentTimeMillis() - 1800000 // 30 minutes
                     val e164Number = e164Uri(number, "")
@@ -2564,7 +2520,7 @@ class BaresipService: Service() {
                         selection,
                         selectionArgs
                     )
-                    Log.d(TAG, "Deleted $deleted system call log entry/entries for $number (delay: $delay)")
+                    Log.d(TAG, "Deleted $deleted system call log entry/entries (delay: $delay)")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to delete system call log for $number: $e")
                 }

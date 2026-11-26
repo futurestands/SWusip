@@ -26,6 +26,7 @@ class SecurityConfigurationTest {
         assertTrue("AndroidManifest.xml must exist", manifestFile.exists())
 
         val parser = KXmlParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setInput(manifestFile.inputStream(), "UTF-8")
         }
 

@@ -1,10 +1,18 @@
 import com.android.build.api.dsl.ApplicationExtension
+import java.io.File
 
 plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     id("com.android.application")
 }
+
+val uploadStore = providers.environmentVariable("SWUSIP_UPLOAD_KEYSTORE")
+val uploadStorePassword = providers.environmentVariable("SWUSIP_UPLOAD_STORE_PASSWORD")
+val uploadAlias = providers.environmentVariable("SWUSIP_UPLOAD_KEY_ALIAS")
+val uploadKeyPassword = providers.environmentVariable("SWUSIP_UPLOAD_KEY_PASSWORD")
+val uploadSigningAvailable = listOf(uploadStore, uploadStorePassword, uploadAlias, uploadKeyPassword)
+    .all { !it.orNull.isNullOrBlank() }
 
 configure<ApplicationExtension> {
     compileSdk = 37
@@ -13,8 +21,8 @@ configure<ApplicationExtension> {
         applicationId = "ug.go.mwe.swusip"
         minSdk = 28
         targetSdk = 36
-        versionCode = 592
-        versionName = "1.0.6-pilot"
+        versionCode = 593
+        versionName = "1.0.7-internal"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         @Suppress("UnstableApiUsage")
         externalNativeBuild {
@@ -30,9 +38,23 @@ configure<ApplicationExtension> {
         }
         vectorDrawables.useSupportLibrary = true
     }
+    if (uploadSigningAvailable) {
+        signingConfigs.create("playUpload") {
+            val keystore = file(uploadStore.get()).canonicalFile.toPath()
+            val checkout = rootProject.projectDir.parentFile.canonicalFile.toPath()
+            require(File(uploadStore.get()).isAbsolute && !keystore.startsWith(checkout)) {
+                "SWUSIP_UPLOAD_KEYSTORE must be an absolute path outside the source checkout."
+            }
+            storeFile = keystore.toFile()
+            storePassword = uploadStorePassword.get()
+            keyAlias = uploadAlias.get()
+            keyPassword = uploadKeyPassword.get()
+        }
+    }
     buildTypes {
         debug {}
         release {
+            if (uploadSigningAvailable) signingConfig = signingConfigs.getByName("playUpload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -57,6 +79,14 @@ configure<ApplicationExtension> {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        check(uploadSigningAvailable) {
+            "Play release requires all four SWUSIP_UPLOAD_* environment variables."
+        }
     }
 }
 

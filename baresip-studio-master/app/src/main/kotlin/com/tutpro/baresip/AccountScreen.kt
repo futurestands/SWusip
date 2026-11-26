@@ -103,6 +103,7 @@ fun NavGraphBuilder.accountScreenRoute(navController: NavController) {
         }
         InstitutionScreenPrivacy()
         val ctx = LocalContext.current
+        val notice = stringResource(R.string.notice)
         val viewModel = viewModel<AccountViewModel>()
         val aor = backStackEntry.arguments?.getString("aor")!!
         val kind = backStackEntry.arguments?.getString("kind")!!
@@ -118,10 +119,30 @@ fun NavGraphBuilder.accountScreenRoute(navController: NavController) {
             navController = navController,
             onBack = { navController.navigateUp() },
             checkOnClick = {
-                val ok = checkOnClick(ctx, viewModel, ua)
-                if (ok) {
-                    if (reRegister || (kind == "new" && ua.account.regint > 0)) ua.reRegister()
-                    navController.navigateUp()
+                val uri = viewModel.sipUri.value.trim().let {
+                    if (it.startsWith("sip:")) it else "sip:$it"
+                }
+                if (!ua.account.isMobile && uri != ua.account.luri &&
+                    (!uri.contains('@') || !Utils.checkAor(uri))) {
+                    alertTitle.value = notice
+                    alertMessage.value = "Enter a SIP URI such as extension@server:5060;transport=udp."
+                    showAlert.value = true
+                } else if (!ua.account.isMobile && uri != ua.account.luri && ua.currentCall() != null) {
+                    alertTitle.value = notice
+                    alertMessage.value = "End the active call before changing its SIP account."
+                    showAlert.value = true
+                } else if (checkOnClick(ctx, viewModel, ua)) {
+                    val changed = !ua.account.isMobile && uri != ua.account.luri
+                    val updated = if (changed) ua.replaceSipUri(uri) else ua
+                    if (updated == null) {
+                        alertTitle.value = notice
+                        alertMessage.value = "Could not change the SIP URI. Check for an existing account with that address."
+                        showAlert.value = true
+                    } else {
+                        if (reRegister || ((changed || kind == "new") && updated.account.regint > 0))
+                            updated.reRegister()
+                        navController.navigateUp()
+                    }
                 }
             },
             aor = aor,
@@ -300,11 +321,19 @@ private fun AccountContent(
                     )
                 }
             }
-            else
-                AoRField(
-                    value = if (ua.account.isMobile) stringResource(R.string.not_available) else ua.account.luri,
-                    label = stringResource(if (ua.account.isMobile) R.string.tel_uri else R.string.sip_uri)
+            else if (ua.account.isMobile)
+                AoRField(stringResource(R.string.not_available), stringResource(R.string.tel_uri))
+            else {
+                val uri by viewModel.sipUri.collectAsState()
+                OutlinedTextField(
+                    value = uri,
+                    onValueChange = { viewModel.sipUri.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.sip_uri)) },
+                    supportingText = { Text("Extension@server:port;transport=udp, tcp or tls") }
                 )
+            }
         }
     }
 

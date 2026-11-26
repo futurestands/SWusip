@@ -1,7 +1,10 @@
 package com.tutpro.baresip
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
+import java.io.File
+import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
@@ -86,7 +89,7 @@ class Account(val accp: Long, virtualAor: String? = null) {
         customParams = extra.substringAfter("last=empty").substringAfter(";")
     }
 
-    fun print() : String {
+    fun print(sipUri: String = luri, includeSecrets: Boolean = true) : String {
 
         var res = if (isMobile)
             "<sip:mobile@pstn;transport=udp>"
@@ -96,11 +99,11 @@ class Account(val accp: Long, virtualAor: String? = null) {
             ""
 
         if (!isMobile) {
-            res = "$res<$luri>"
+            res = "$res<$sipUri>"
             if (authUser != "") res += ";auth_user=\"${authUser}\""
         }
 
-        if ((authPass != "") && !BaresipService.aorPasswords.containsKey(aor))
+        if (includeSecrets && authPass != "" && !BaresipService.aorPasswords.containsKey(aor))
             res += ";auth_pass=\"${authPass}\""
 
         if (outbound.isNotEmpty()) {
@@ -117,7 +120,7 @@ class Account(val accp: Long, virtualAor: String? = null) {
 
         if (stunUser != "") res += ";stunuser=\"${stunUser}\""
 
-        if (stunPass != "") res += ";stunpass=\"${stunPass}\""
+        if (includeSecrets && stunPass != "") res += ";stunpass=\"${stunPass}\""
 
         if (audioCodec.isNotEmpty()) {
             var first = true
@@ -261,18 +264,29 @@ class Account(val accp: Long, virtualAor: String? = null) {
             return res
         }
 
-        fun saveAccounts() {
-            if (!BaresipService.isServiceRunning && accounts().isEmpty()) {
-                Log.w("Account", "Skipping saveAccounts while service is not running with empty accounts.")
-                return
+        fun saveAccounts(): Boolean = synchronized(BaresipService.uas) {
+            saveAccounts(accounts())
+        }
+
+        internal fun saveAccounts(accounts: List<Account>): Boolean {
+            if (!BaresipService.isServiceRunning && accounts.isEmpty()) return false
+            val file = AtomicFile(File(BaresipService.filesPath, "accounts"))
+            val stream = try {
+                file.startWrite()
+            } catch (e: IOException) {
+                Log.e("Account", "Could not open SIP account storage", e)
+                return false
             }
-            var accounts = ""
-            for (a in accounts()) accounts = accounts + a.print() + "\n"
-            Utils.putFileContents(
-                BaresipService.filesPath + "/accounts",
-                accounts.toByteArray(Charsets.UTF_8)
-            )
-            // Log.d(TAG, "Saved accounts '${accounts}' to '${BaresipService.filesPath}/accounts'")
+            return try {
+                stream.write(accounts.joinToString(separator = "\n", postfix = "\n") { it.print() }
+                    .toByteArray(Charsets.UTF_8))
+                file.finishWrite(stream)
+                true
+            } catch (e: IOException) {
+                file.failWrite(stream)
+                Log.e("Account", "Could not save SIP accounts", e)
+                false
+            }
         }
 
         fun ofAor(aor: String): Account? {

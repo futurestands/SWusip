@@ -433,10 +433,10 @@ object Utils {
     }
 
     fun telToSip(telUri: String, account: Account): String {
-        val hostPart = if (account.telProvider != "")
+        val hostPart = if (account.telProvider.isNotEmpty() && account.telProvider != aorDomain(account.aor))
             account.telProvider
         else
-            aorDomain(account.aor)
+            account.luri.substringAfter('@')
         return "sip:" + telUri.substring(4)
             .filterNot{setOf('-', ' ', '(', ')').contains(it)}
             .replace("#", "%23") + "@" + hostPart + ";user=phone"
