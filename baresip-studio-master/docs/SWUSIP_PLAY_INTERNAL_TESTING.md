@@ -48,7 +48,7 @@ Complete content rating, target audience and ads answers with the app owner. Des
 
 ## Privacy policy and Data Safety worksheet
 
-Publish an organisation-approved privacy policy at a public, accessible web URL and make it accessible inside the app. Identify SWUSIP, the listing entity, the responsible operator, the privacy contact, purposes, recipient classes, retention, deletion procedures and safeguards. Describe optional permissions, who can access authorised customer data, and how to request correction or deletion. Verify whether app-account deletion requirements apply based on how users obtain accounts. [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
+Publish an organisation-approved SWUSIP privacy policy at a public, accessible web URL. Replace the upstream baresip privacy link in the app's About resources with the approved SWUSIP URL and use that URL in Play Console. Identify SWUSIP, the listing entity, the responsible operator, the privacy contact, purposes, recipient classes, retention, deletion procedures and safeguards. Describe optional permissions, who can access authorised customer data, and how to request correction or deletion. Verify whether app-account deletion requirements apply based on how users obtain accounts. [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
 
 | Data or operation | Verify before answering |
 | --- | --- |
