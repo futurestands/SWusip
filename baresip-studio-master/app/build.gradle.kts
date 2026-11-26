@@ -82,7 +82,7 @@ configure<ApplicationExtension> {
     }
 }
 
-tasks.matching { it.name == "bundleRelease" }.configureEach {
+tasks.matching { it.name == "signReleaseBundle" || it.name == "bundleRelease" }.configureEach {
     doFirst {
         check(uploadSigningAvailable) {
             "Play release requires all four SWUSIP_UPLOAD_* environment variables."
